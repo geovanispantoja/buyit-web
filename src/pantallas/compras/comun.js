@@ -11,6 +11,7 @@ export function estadoPedido(p) {
     case "Reclamada":
       return "reclamado";
     case "Aceptada":
+    case "En ejecucion": // estado viejo de los pedidos con Zelle ya pagados (hoy siguen "Aceptada")
       return "aceptado";
     case "Terminada":
       return "cerrado";

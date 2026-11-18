@@ -8,6 +8,9 @@ import { Avatar, Chip, Confirmar, Dialogo, DialogoCalificar, FotoPerfil, Segment
 import { abrirWhatsApp, etiquetaMunicipio, fechaCorta, hora12, horaDe, monto, pedirUbicacion, telefonoBonito, useSondeo } from "../../util";
 import { gastado, huellaProductos, productosDe, topeTotal, useOcultos } from "./comun";
 
+// "En ejecucion" = estado viejo de los pedidos con Zelle ya pagados (hoy siguen "Aceptada"): se trata igual.
+const esAceptada = (e) => e === "Aceptada" || e === "En ejecucion";
+
 const ESTADOS_EVENTO = {
   abortado: ["Abortado por ti", "gris"],
   declinado: ["Declinado por ti", "gris"],
@@ -133,7 +136,7 @@ function PedidoActivo({ p, refrescar }) {
   const comprados = productos.filter((x) => x.comprado).length;
   const estado = p.estado;
   const esDigital = p.forma_pago === "digital";
-  const puedeComprar = estado === "Aceptada" && (!esDigital || p.pago_confirmado_transportista);
+  const puedeComprar = esAceptada(estado) && (!esDigital || p.pago_confirmado_transportista);
   const titulo = p.destinatario_nombre || `Pedido #${p.id}`;
   const telCliente = p.cliente_telefono;
   const telDest = p.destinatario_telefono;
@@ -153,7 +156,7 @@ function PedidoActivo({ p, refrescar }) {
   }
 
   const chip =
-    estado === "Reclamada" ? ["Esperando aprobación", "ambar"] : estado === "Aceptada" ? ["Aceptado", "menta"] : estado === "Terminada" ? ["Cerrado", "menta"] : ["Cancelado", "rojo"];
+    estado === "Reclamada" ? ["Esperando aprobación", "ambar"] : esAceptada(estado) ? ["Aceptado", "menta"] : estado === "Terminada" ? ["Cerrado", "menta"] : ["Cancelado", "rojo"];
 
   return (
     <section className="tarjeta" style={{ borderRadius: 20 }}>
@@ -175,7 +178,7 @@ function PedidoActivo({ p, refrescar }) {
         </>
       )}
 
-      {(estado === "Aceptada" || estado === "Terminada") && (
+      {(esAceptada(estado) || estado === "Terminada") && (
         <div className="columna" style={{ gap: 8 }}>
           <div className="fila">
             <FotoPerfil telefono={telCliente} nombre={p.cliente_nombre || "C"} />
@@ -198,11 +201,11 @@ function PedidoActivo({ p, refrescar }) {
         </div>
       )}
 
-      {estado === "Aceptada" && comprados === 0 && (
+      {esAceptada(estado) && comprados === 0 && (
         <button className="btn peligro ancho" disabled={ocupado} onClick={() => setDialogo("abortar")}>Abortar compra</button>
       )}
 
-      {estado === "Aceptada" && esDigital && !p.pago_confirmado_transportista && (
+      {esAceptada(estado) && esDigital && !p.pago_confirmado_transportista && (
         <div className="caja-ambar">
           <span className="negrita ambar">Pago por Zelle</span>
           {Number(p.gran_total_usd) > 0 && (
@@ -247,7 +250,7 @@ function PedidoActivo({ p, refrescar }) {
                     <span className="sub">{x.cantidad} · tope {monto(x.tope)}{x.lugar ? ` · en ${x.lugar}` : ""}</span>
                   )}
                 </div>
-                {estado === "Aceptada" && (
+                {esAceptada(estado) && (
                   <button className={`btn chico ${x.comprado ? "" : "lleno"}`} onClick={() => setDialogo({ marcar: x })}>
                     {x.comprado ? "Editar" : "Marcar"}
                   </button>
@@ -255,7 +258,7 @@ function PedidoActivo({ p, refrescar }) {
               </div>
             ))}
           </div>
-          {estado === "Aceptada" && (
+          {esAceptada(estado) && (
             <button className="btn fuerte ancho" onClick={() => setDialogo("cerrar")}>Cerrar pedido</button>
           )}
         </>
@@ -397,7 +400,7 @@ export default function PanelComprador() {
   };
 
   const pedidos = mios.datos?.pedidos || [];
-  const activo = pedidos.find((p) => p.estado === "Reclamada" || p.estado === "Aceptada");
+  const activo = pedidos.find((p) => p.estado === "Reclamada" || esAceptada(p.estado));
   // Recien cerrado y sin calificar: se deja arriba para que califique.
   const recienCerrado = !activo && pedidos.find((p) => p.estado === "Terminada" && !recuerdo(`calificado_pedido_${p.id}`, false) && Date.now() - new Date(p.actualizado_en || p.creado_en).getTime() < 24 * 3600e3);
   const tarjetaActiva = activo || recienCerrado;
@@ -415,9 +418,9 @@ export default function PanelComprador() {
     }
     return filas.sort((a, b) => b.id - a.id);
   }, [pedidos, mios.datos?.eventos, tarjetaActiva?.id]);
-  const pendientes = historial.filter((h) => h.estado === "Reclamada" || h.estado === "Aceptada");
+  const pendientes = historial.filter((h) => h.estado === "Reclamada" || esAceptada(h.estado));
   const { ocultos, ocultar } = useOcultos(`ocultos_comprador_${sesion.usuario.id}`, [...pendientes.map((h) => h.id), ...(activo ? [activo.id] : [])]);
-  const terminados = historial.filter((h) => !(h.estado === "Reclamada" || h.estado === "Aceptada") && !ocultos.has(h.id));
+  const terminados = historial.filter((h) => !(h.estado === "Reclamada" || esAceptada(h.estado)) && !ocultos.has(h.id));
   const [confirmarBorrar, setConfirmarBorrar] = useState(false);
 
   async function cambiarServicio(activar, cats) {
@@ -513,7 +516,7 @@ export default function PanelComprador() {
         {(pestana === "pendientes" ? pendientes : terminados).map((h) => {
           const [chip, tono] =
             ESTADOS_EVENTO[h.estado] ||
-            (h.estado === "Terminada" ? ["Terminado", "menta"] : h.estado === "Cancelada" ? ["Cancelado", "rojo"] : h.estado === "Aceptada" ? ["En curso", "menta"] : h.estado === "Reclamada" ? ["Esperando aprobación", "ambar"] : ["Pedido", "gris"]);
+            (h.estado === "Terminada" ? ["Terminado", "menta"] : h.estado === "Cancelada" ? ["Cancelado", "rojo"] : esAceptada(h.estado) ? ["En curso", "menta"] : h.estado === "Reclamada" ? ["Esperando aprobación", "ambar"] : ["Pedido", "gris"]);
           return (
             <article key={`${h.id}-${h.estado}`} className="tarjeta tocable" onClick={() => setDialogo({ historial: h })}>
               <div><Chip tono={tono}>{chip}</Chip></div>

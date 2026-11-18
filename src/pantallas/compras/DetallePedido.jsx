@@ -193,7 +193,7 @@ export default function DetallePedido() {
                 {x.comprado && x.gpsLat && x.gpsLng && (
                   <button className="btn texto" style={{ alignSelf: "flex-start", fontSize: 13 }} onClick={() => abrirMapa(x.gpsLat, x.gpsLng)}>Ver dónde se compró</button>
                 )}
-                {!x.comprado && estado === "aceptado" && (
+                {!x.comprado && estado === "aceptado" && !(p.forma_pago === "digital" && p.pago_confirmado_cliente) && (
                   <button className="btn texto" style={{ alignSelf: "flex-start", fontSize: 13 }} onClick={() => setDialogo({ tope: x })}>Subir el tope</button>
                 )}
               </div>
