@@ -6,7 +6,7 @@ import { recordar, recuerdo } from "../../sesion";
 import { BarraTitulo } from "../../componentes/Cabecera";
 import { Chip, Confirmar, Dialogo, DialogoCalificar, FotoPerfil } from "../../componentes/piezas";
 import { abrirMapa, abrirWhatsApp, fechaCorta, hora12, monto, telefonoBonito, useSondeo } from "../../util";
-import { CHIP_CLIENTE, estadoPedido, gastado, huellaProductos, productosDe, topeTotal } from "./comun";
+import { CHIP_CLIENTE, estadoPedido, gastado, huellaProductos, productosDe, topeTotal, useDinero } from "./comun";
 
 function CalificacionesComprador({ transportistaId, onCerrar }) {
   const [datos, setDatos] = useState(null);
@@ -33,7 +33,7 @@ function CalificacionesComprador({ transportistaId, onCerrar }) {
 export default function DetallePedido() {
   const { id } = useParams();
   const navegar = useNavigate();
-  const { avisar } = useApp();
+  const { avisar, sesion } = useApp();
   const lista = useSondeo(() => api.misPedidos(), 15000);
   const [detalle, setDetalle] = useState(null);
   const [dialogo, setDialogo] = useState(null);
@@ -41,6 +41,8 @@ export default function DetallePedido() {
   const [error, setError] = useState(null);
 
   const p = lista.datos?.pedidos?.find((x) => String(x.id) === String(id));
+  // Extranjero: USD primero (con la tasa guardada en el pedido) y CUP al lado.
+  const dinero = useDinero(sesion, p?.tasa_cambio);
 
   useEffect(() => {
     api.pedido(id).then((r) => setDetalle(r.detalle || [])).catch(() => {});
@@ -155,6 +157,11 @@ export default function DetallePedido() {
                 ) : (
                   <>
                     <span className="negrita ambar">Pago por Zelle</span>
+                    {Number(p.gran_total_usd) > 0 && (
+                      <span className="texto-chico">
+                        Monto a pagar: <b>{monto(p.gran_total_usd)} USD</b> <span className="gris">(≈ {monto(p.gran_total)} CUP, calculado con los topes)</span>
+                      </span>
+                    )}
                     <span className="texto-chico">A nombre de: <b>{p.zelle_nombre_contacto || "—"}</b></span>
                     <span className="texto-chico">Zelle: <b>{p.zelle_dato_contacto || "—"}</b></span>
                     <button className="btn primario" style={{ height: 44 }} onClick={() => setDialogo("pago")}>Ya pagué</button>
@@ -182,7 +189,7 @@ export default function DetallePedido() {
               <div className="columna" style={{ gap: 2, textAlign: "left" }}>
                 <span className={`negrita texto-chico ${x.comprado ? "menta" : ""}`}>{x.comprado ? "✓ " : ""}{x.nombre}</span>
                 {x.detalle && <span className="sub">{x.detalle}</span>}
-                {x.comprado && <span className="sub">Importe: {monto(x.cantidad * x.precioReal)} CUP</span>}
+                {x.comprado && <span className="sub">Importe: {dinero.texto(x.cantidad * x.precioReal)}</span>}
                 {x.comprado && x.gpsLat && x.gpsLng && (
                   <button className="btn texto" style={{ alignSelf: "flex-start", fontSize: 13 }} onClick={() => abrirMapa(x.gpsLat, x.gpsLng)}>Ver dónde se compró</button>
                 )}
@@ -191,30 +198,40 @@ export default function DetallePedido() {
                 )}
               </div>
               <span className="texto-chico">{x.cantidad}</span>
-              <span className="texto-chico">{monto(x.tope)}</span>
-              <span className={`texto-chico ${x.comprado ? "negrita menta" : "gris"}`}>{x.comprado ? monto(x.precioReal) : "—"}</span>
+              <span className="texto-chico">{dinero.corto(x.tope)}</span>
+              <span className={`texto-chico ${x.comprado ? "negrita menta" : "gris"}`}>{x.comprado ? dinero.corto(x.precioReal) : "—"}</span>
             </div>
           ))}
           <div className="tabla-fila pie">
             <span style={{ gridColumn: "span 2", textAlign: "left" }}>Total</span>
-            <span className="texto-chico">{monto(topeTotal(productos))}</span>
-            <span className="texto-chico menta">{algunoComprado ? monto(gastado(productos)) : "—"}</span>
+            <span className="texto-chico">{dinero.corto(topeTotal(productos))}</span>
+            <span className="texto-chico menta">{algunoComprado ? dinero.corto(gastado(productos)) : "—"}</span>
           </div>
         </div>
-        <span className="sub">Montos en CUP. «Tope» es lo máximo que aceptas pagar por unidad; «Real» es lo que pagó el comprador.</span>
+        <span className="sub">
+          {dinero.enUsd
+            ? `Montos en USD (1 USD = ${dinero.tasa} CUP). En CUP: tope ${monto(topeTotal(productos))}${algunoComprado ? `, gastado ${monto(gastado(productos))}` : ""}.`
+            : "Montos en CUP."}{" "}
+          «Tope» es lo máximo que aceptas pagar por unidad; «Real» es lo que pagó el comprador.
+        </span>
 
         {estado === "cerrado" && (
           <section className="tarjeta">
             {p.forma_pago === "digital" && p.gran_total_usd ? (
               <>
-                <div className="fila entre texto-chico"><span className="gris">Gran total</span><span>{monto(p.gran_total)} CUP</span></div>
+                <div className="fila entre texto-chico"><span className="gris">Total de la compra</span><span>{dinero.texto(p.total_compra)}</span></div>
+                <div className="fila entre texto-chico"><span className="gris">Costo del servicio</span><span>{dinero.texto(p.costo_servicio)}</span></div>
+                {Number(p.fee_remesa_usd) > 0 && (
+                  <div className="fila entre texto-chico"><span className="gris">Comisión Zelle</span><span>{monto(p.fee_remesa_usd)} USD</span></div>
+                )}
+                <div className="fila entre texto-chico"><span className="gris">Gran total en CUP</span><span>{monto(p.gran_total)} CUP</span></div>
                 <div className="fila entre"><span className="negrita">Pagado por Zelle</span><span className="negrita menta">{monto(p.gran_total_usd)} USD</span></div>
               </>
             ) : (
               <>
-                <div className="fila entre texto-chico"><span className="gris">Total de la compra</span><span>{monto(p.total_compra)} CUP</span></div>
-                <div className="fila entre texto-chico"><span className="gris">Costo del servicio</span><span>{monto(p.costo_servicio)} CUP</span></div>
-                <div className="fila entre"><span className="negrita">Gran total</span><span className="negrita menta">{monto(p.gran_total)} CUP</span></div>
+                <div className="fila entre texto-chico"><span className="gris">Total de la compra</span><span>{dinero.texto(p.total_compra)}</span></div>
+                <div className="fila entre texto-chico"><span className="gris">Costo del servicio</span><span>{dinero.texto(p.costo_servicio)}</span></div>
+                <div className="fila entre"><span className="negrita">Gran total</span><span className="negrita menta">{dinero.texto(p.gran_total)}</span></div>
               </>
             )}
             {yaCalifique ? (

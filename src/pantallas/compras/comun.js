@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { recordar, recuerdo } from "../../sesion";
+import { api } from "../../api";
+import { monto } from "../../util";
 
 // Traduce un pedido tal como lo devuelve el backend a lo que se muestra.
 export function estadoPedido(p) {
@@ -98,3 +100,67 @@ export function huellaProductos(p) {
       .map((d) => [d.orden, d.cantidad, d.precio_maximo, d.comprado, d.precio_real])
   );
 }
+
+
+/*
+ * COMPRADOR EXTRANJERO: piensa en dolares. Se le muestran los montos en USD y, al lado, el equivalente
+ * en CUP (que es en lo que trabaja el comprador en Cuba y como se guarda todo). Tasa: la que quedo
+ * guardada en el pedido el dia que se creo; si no tiene (o en el formulario), la de referencia de hoy.
+ */
+export const esExtranjero = (sesion) => sesion?.usuario?.rolVisual === "Comprador extranjero";
+
+let tasaCache = null;
+/** { tasa, fee } de hoy (CUP por 1 USD y % de comision Zelle), o null mientras carga / si no hay. */
+export function useTasa() {
+  const [t, setT] = useState(tasaCache);
+  useEffect(() => {
+    if (tasaCache) return;
+    let vivo = true;
+    api
+      .tasa()
+      .then((r) => {
+        if (r.ok && Number(r.tasaCambio) > 0) {
+          tasaCache = { tasa: Number(r.tasaCambio), fee: Number(r.feeRemesaPorcentaje) || 0 };
+          if (vivo) setT(tasaCache);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  return t;
+}
+
+export const usd = (cup, tasa) => (tasa > 0 ? Number(cup || 0) / tasa : null);
+export const montoUsd = (n) => `$${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** "$12.50 USD · 5 000 CUP" para el extranjero; "5 000 CUP" para los demas (o si no hay tasa). */
+export function textoDinero(cup, tasa, { conCup = true } = {}) {
+  const u = usd(cup, tasa);
+  if (u == null) return `${monto(cup)} CUP`;
+  return conCup ? `${montoUsd(u)} USD · ${monto(cup)} CUP` : `${montoUsd(u)} USD`;
+}
+
+/**
+ * Lo que necesita una pantalla del cliente para mostrar dinero: si es extranjero (y hay tasa), USD primero y
+ * CUP al lado; si no, CUP como siempre. `tasaPedido` = la tasa guardada en el pedido (manda sobre la de hoy).
+ */
+export function useDinero(sesion, tasaPedido) {
+  const hoy = useTasa();
+  const extranjero = esExtranjero(sesion);
+  const tasa = extranjero ? Number(tasaPedido) > 0 ? Number(tasaPedido) : hoy?.tasa || 0 : 0;
+  return {
+    extranjero,
+    tasa,
+    enUsd: tasa > 0,
+    /** "$12.50 USD · 5 000 CUP" (extranjero) o "5 000 CUP". */
+    texto: (cup) => textoDinero(cup, tasa),
+    /** Solo el principal: "$12.50" (extranjero) o "5 000" (sin moneda: para tablas). */
+    corto: (cup) => (tasa > 0 ? montoUsd(usd(cup, tasa)) : monto(cup)),
+    /** El equivalente en CUP como texto chico ("≈ 5 000 CUP"), o null si no es extranjero. */
+    equivalenteCup: (cup) => (tasa > 0 ? `≈ ${monto(cup)} CUP` : null),
+    moneda: tasa > 0 ? "USD" : "CUP",
+  };
+}
+

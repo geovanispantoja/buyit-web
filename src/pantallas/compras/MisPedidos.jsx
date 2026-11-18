@@ -5,7 +5,7 @@ import { useApp } from "../../contexto";
 import { Cabecera } from "../../componentes/Cabecera";
 import { Avatar, Chip, Confirmar, Segmentado } from "../../componentes/piezas";
 import { haceCuanto, horaDe, monto, useSondeo } from "../../util";
-import { CHIP_CLIENTE, FINALES, estadoPedido, productosDe, topeTotal, useOcultos } from "./comun";
+import { CHIP_CLIENTE, FINALES, estadoPedido, productosDe, topeTotal, useDinero, useOcultos } from "./comun";
 
 /** Cuantos compradores hay en servicio para la zona/categoria de ESTE pedido. */
 function CompradoresEnZona({ municipioId, categoriaId }) {
@@ -30,7 +30,8 @@ function CompradoresEnZona({ municipioId, categoriaId }) {
 }
 
 function TarjetaPedido({ p, onAbrir, refrescar }) {
-  const { avisar } = useApp();
+  const { avisar, sesion } = useApp();
+  const dinero = useDinero(sesion, p.tasa_cambio);
   const estado = estadoPedido(p);
   const productos = productosDe(p);
   const comprados = productos.filter((x) => x.comprado).length;
@@ -40,7 +41,13 @@ function TarjetaPedido({ p, onAbrir, refrescar }) {
   const meta = [
     `#${p.id}`,
     `${productos.length} producto${productos.length === 1 ? "" : "s"}`,
-    estado === "cerrado" ? `${monto(p.gran_total)} CUP` : estado === "buscando" || estado === "reclamado" ? `tope ${monto(topeTotal(productos))} CUP` : p.direccion,
+    estado === "cerrado"
+      ? p.forma_pago === "digital" && p.gran_total_usd && dinero.extranjero
+        ? `${monto(p.gran_total_usd)} USD`
+        : dinero.texto(p.gran_total)
+      : estado === "buscando" || estado === "reclamado"
+        ? `tope ${dinero.texto(topeTotal(productos))}`
+        : p.direccion,
   ].join(" · ");
 
   async function accion(fn, ok) {

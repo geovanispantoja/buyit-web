@@ -205,16 +205,24 @@ function PedidoActivo({ p, refrescar }) {
       {estado === "Aceptada" && esDigital && !p.pago_confirmado_transportista && (
         <div className="caja-ambar">
           <span className="negrita ambar">Pago por Zelle</span>
-          {p.pago_confirmado_cliente ? (
-            <>
-              <span className="texto-chico">El cliente dice que ya pagó{p.referencia_pago ? ` (ref. ${p.referencia_pago})` : ""}. Cuando tu familia te confirme que le llegó, toca aquí:</span>
-              <button className="btn primario" style={{ height: 44 }} disabled={ocupado} onClick={() => accion(() => api.pagoComprador(p.id), "Pago confirmado. Ya puedes comprar.")}>
-                Confirmar que me pagaron
-              </button>
-            </>
-          ) : (
-            <span className="texto-chico">Esperando a que el cliente pague por Zelle — todavía no puedes comprar nada.</span>
+          {Number(p.gran_total_usd) > 0 && (
+            <span className="texto-chico">Monto estimado: <b>{monto(p.gran_total_usd)} USD</b> (con los topes)</span>
           )}
+          <span className="texto-chico">
+            {p.pago_confirmado_cliente
+              ? `El cliente dice que ya pagó${p.referencia_pago ? ` (referencia ${p.referencia_pago})` : ""}. Cuando tu familia te confirme que le llegó, toca aquí:`
+              : "El cliente todavía no avisó que pagó. Si a tu familia ya le llegó el dinero, igual puedes confirmarlo:"}
+          </span>
+          {/* Siempre disponible: lo que manda es que el dinero llego a tu familia, no el aviso del cliente
+              (que puede tardar o perderse si va por SMS). Hasta confirmarlo no se puede comprar nada. */}
+          <button
+            className={`btn ${p.pago_confirmado_cliente ? "primario" : ""}`}
+            style={{ height: 44 }}
+            disabled={ocupado}
+            onClick={() => accion(() => api.pagoComprador(p.id), "Pago confirmado. Ya puedes comprar.")}
+          >
+            Confirmar que me pagaron
+          </button>
         </div>
       )}
 

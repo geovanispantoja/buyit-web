@@ -6,6 +6,7 @@ import { BarraTitulo } from "../../componentes/Cabecera";
 import { CampoMunicipio, Segmentado } from "../../componentes/piezas";
 import { monto } from "../../util";
 import { ElegirPreferido, VitrinaVendedor } from "./Vitrinas";
+import { montoUsd, usd, useDinero } from "./comun";
 
 const filaVacia = () => ({ nombre: "", cantidad: "1", tope: "", detalle: "", lugar: "" });
 
@@ -62,6 +63,9 @@ export default function NuevoPedido() {
     if (municipioId) api.compradoresEnServicio(municipioId, categoriaIds).then((r) => setEnZona(r.cantidad)).catch(() => {});
   }, [municipioId, categoriaIds]);
 
+  // Extranjero: escribe y ve los topes en USD (se guardan en CUP con la tasa de hoy, que es en lo que compra
+  // el comprador en Cuba). Si no hay tasa configurada, todo sigue en CUP.
+  const dinero = useDinero(sesion);
   const tope = useMemo(
     () => productos.reduce((s, p) => s + (parseFloat(p.cantidad) || 0) * (parseFloat(p.tope) || 0), 0),
     [productos]
@@ -207,7 +211,7 @@ export default function NuevoPedido() {
                 <div className="columna crece" style={{ gap: 0 }}>
                   <span className="titulo">{p.nombre}</span>
                   <span className="sub">
-                    {p.cantidad || "?"} × tope {p.tope || "?"} CUP{p.detalle ? ` · ${p.detalle}` : ""}
+                    {p.cantidad || "?"} × tope {p.tope ? dinero.texto(p.tope) : "?"}{p.detalle ? ` · ${p.detalle}` : ""}
                   </span>
                 </div>
                 <span className="texto-chico negrita" style={{ color: "var(--indigo)" }}>Editar</span>
@@ -240,10 +244,26 @@ export default function NuevoPedido() {
                   Cantidad
                   <Cantidad valor={p.cantidad} onCambio={(v) => cambiarFila(i, { cantidad: v })} />
                 </div>
-                <label className="campo crece">
-                  Precio tope c/u (CUP)
-                  <input inputMode="decimal" value={p.tope} onChange={(e) => cambiarFila(i, { tope: e.target.value.replace(",", ".") })} />
-                </label>
+                {dinero.enUsd ? (
+                  <label className="campo crece">
+                    Precio tope c/u (USD)
+                    <input
+                      inputMode="decimal"
+                      value={p.topeUsd ?? (p.tope ? (Number(p.tope) / dinero.tasa).toFixed(2) : "")}
+                      onChange={(e) => {
+                        const txt = e.target.value.replace(",", ".");
+                        const n = parseFloat(txt);
+                        cambiarFila(i, { topeUsd: txt, tope: n > 0 ? String(Math.round(n * dinero.tasa)) : "" });
+                      }}
+                    />
+                    <span className="ayuda">{p.tope ? dinero.equivalenteCup(p.tope) : `1 USD = ${dinero.tasa} CUP`}</span>
+                  </label>
+                ) : (
+                  <label className="campo crece">
+                    Precio tope c/u (CUP)
+                    <input inputMode="decimal" value={p.tope} onChange={(e) => cambiarFila(i, { tope: e.target.value.replace(",", ".") })} />
+                  </label>
+                )}
               </div>
               <label className="campo">
                 Detalle (opcional): marca, tamaño…
@@ -273,7 +293,14 @@ export default function NuevoPedido() {
       <div className="pie-fijo">
         <div className="columna" style={{ gap: 0 }}>
           <span className="sub negrita">Tope total</span>
-          <span style={{ fontSize: 18, fontWeight: 800 }}>{monto(tope)} CUP</span>
+          {dinero.enUsd ? (
+            <>
+              <span style={{ fontSize: 18, fontWeight: 800 }}>{montoUsd(usd(tope, dinero.tasa))} USD</span>
+              <span className="sub">{dinero.equivalenteCup(tope)}</span>
+            </>
+          ) : (
+            <span style={{ fontSize: 18, fontWeight: 800 }}>{monto(tope)} CUP</span>
+          )}
         </div>
         <button className="btn primario crece" disabled={enviando} onClick={enviar}>
           {enviando ? "Enviando…" : "Enviar pedido"}
