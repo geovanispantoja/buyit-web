@@ -53,9 +53,9 @@ export default function NuevoPedido() {
 
   useEffect(() => {
     api.categorias().then((r) => setCategorias(r.categorias || [])).catch(() => {});
-    Promise.all([api.productosCatalogo(), api.lugaresCatalogo()])
-      .then(([p, l]) => setCatalogo({ productos: p.productos || [], lugares: l.lugares || [] }))
-      .catch(() => {});
+    // Por separado: si una de las dos listas falla, la otra igual llega.
+    api.productosCatalogo().then((r) => setCatalogo((c) => ({ ...c, productos: r.productos || [] }))).catch(() => {});
+    api.lugaresCatalogo().then((r) => setCatalogo((c) => ({ ...c, lugares: r.lugares || [] }))).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -125,8 +125,6 @@ export default function NuevoPedido() {
   return (
     <div className="app">
       <BarraTitulo titulo="Nuevo pedido" />
-      <datalist id="lista-productos">{catalogo.productos.map((p) => <option key={p.id} value={p.texto_original} />)}</datalist>
-      <datalist id="lista-lugares">{catalogo.lugares.map((p) => <option key={p.id} value={p.texto_original} />)}</datalist>
 
       <div className="contenido">
         <section className="tarjeta">
@@ -237,7 +235,7 @@ export default function NuevoPedido() {
               </div>
               <label className="campo">
                 Qué es
-                <input list="lista-productos" value={p.nombre} onChange={(e) => cambiarFila(i, { nombre: e.target.value })} />
+                <Autocompletar valor={p.nombre} opciones={catalogo.productos} onCambio={(v) => cambiarFila(i, { nombre: v })} />
               </label>
               <div className="fila arriba">
                 <div className="campo">
@@ -271,7 +269,7 @@ export default function NuevoPedido() {
               </label>
               <label className="campo">
                 Dónde comprarlo (opcional)
-                <input list="lista-lugares" value={p.lugar} onChange={(e) => cambiarFila(i, { lugar: e.target.value })} />
+                <Autocompletar valor={p.lugar} opciones={catalogo.lugares} onCambio={(v) => cambiarFila(i, { lugar: v })} />
               </label>
             </section>
           )
@@ -399,6 +397,80 @@ function SelectorCategorias({ categorias, elegidas, onCambio }) {
               Listo
             </button>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Sin tildes ni mayusculas, para buscar "mani" y encontrar "Maní". */
+const normalizar = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/**
+ * Campo de texto con sugerencias del catalogo en una lista propia debajo (antes era un <datalist>, que en
+ * iPhone y en varios Android casi no se ve). Se puede escribir algo que no este en la lista.
+ */
+function Autocompletar({ valor, opciones, onCambio }) {
+  const [abierto, setAbierto] = useState(false);
+  const buscado = normalizar(valor);
+  const sugerencias = useMemo(() => {
+    if (!buscado) return [];
+    const empiezan = [];
+    const contienen = [];
+    for (const o of opciones) {
+      const t = normalizar(o.texto_original);
+      if (t === buscado) continue;
+      if (t.startsWith(buscado)) empiezan.push(o);
+      else if (t.includes(buscado)) contienen.push(o);
+      if (empiezan.length >= 8) break;
+    }
+    return [...empiezan, ...contienen].slice(0, 8);
+  }, [buscado, opciones]);
+
+  return (
+    <div style={{ position: "relative" }}>
+      <input
+        value={valor}
+        autoComplete="off"
+        onChange={(e) => {
+          onCambio(e.target.value);
+          setAbierto(true);
+        }}
+        onFocus={() => setAbierto(true)}
+        // Se cierra un poco despues, para que el toque en una sugerencia llegue antes.
+        onBlur={() => setTimeout(() => setAbierto(false), 150)}
+      />
+      {abierto && sugerencias.length > 0 && (
+        <div
+          role="listbox"
+          style={{
+            position: "absolute", zIndex: 30, left: 0, right: 0, top: "calc(100% + 4px)", maxHeight: 260, overflowY: "auto",
+            background: "var(--superficie)", border: "1px solid var(--linea)", borderRadius: 12, boxShadow: "0 10px 30px rgba(0,0,0,.18)",
+          }}
+        >
+          {sugerencias.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="option"
+              // onMouseDown (y no onClick) para que se elija antes de que el campo pierda el foco.
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onCambio(o.texto_original);
+                setAbierto(false);
+              }}
+              onClick={() => {
+                onCambio(o.texto_original);
+                setAbierto(false);
+              }}
+              style={{
+                display: "block", width: "100%", textAlign: "left", padding: "10px 14px", fontSize: 15,
+                background: "none", border: "none", borderBottom: "1px solid var(--linea-suave)", color: "var(--tinta)", cursor: "pointer",
+              }}
+            >
+              {o.texto_original}
+            </button>
+          ))}
         </div>
       )}
     </div>
