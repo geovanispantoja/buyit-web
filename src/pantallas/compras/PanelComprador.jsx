@@ -72,7 +72,8 @@ function DialogoCategorias({ categorias, iniciales, onEntrar, onCerrar }) {
 }
 
 function DialogoMarcar({ producto, onGuardar, onCerrar }) {
-  const [precio, setPrecio] = useState(producto.comprado ? String(producto.precioReal ?? "") : "");
+  // Al marcar viene escrito el tope acordado (lo mas comun); si pago menos, lo corrige.
+  const [precio, setPrecio] = useState(producto.comprado ? String(producto.precioReal ?? "") : producto.tope ? String(Number(producto.tope)) : "");
   const [conUbicacion, setConUbicacion] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState(null);
@@ -82,7 +83,7 @@ function DialogoMarcar({ producto, onGuardar, onCerrar }) {
       <span className="sub">Cantidad {producto.cantidad} · tope {monto(producto.tope)} CUP c/u</span>
       <label className="campo">
         Precio real pagado (por unidad, CUP)
-        <input autoFocus inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value.replace(",", "."))} />
+        <input autoFocus inputMode="decimal" value={precio} onFocus={(e) => e.target.select()} onChange={(e) => setPrecio(e.target.value.replace(",", "."))} />
       </label>
       <label className="fila texto-chico" style={{ cursor: "pointer" }}>
         <input type="checkbox" checked={conUbicacion} onChange={(e) => setConUbicacion(e.target.checked)} />
